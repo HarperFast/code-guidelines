@@ -1,30 +1,53 @@
 {
 	"name": "@harperfast/code-guidelines",
-	"description": "Coding Guidelines for Harper repositories. Includes types, linting, and formatting.",
 	"version": "0.1.2",
-	"type": "module",
+	"description": "Coding guidelines for Harper repositories: shared formatting, linting, and TypeScript configurations.",
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/HarperFast/code-guidelines.git"
+	},
 	"files": [
-		"eslint.config.mjs",
-		"prettier.config.js",
+		"oxfmt.js",
+		"oxfmt.d.ts",
+		"oxlint.js",
+		"oxlint.d.ts",
 		"tsconfig.node.json"
 	],
+	"type": "module",
 	"exports": {
-		"./tsconfig.node.json": "./tsconfig.node.json",
-		"./prettier": "./prettier.config.js",
-		"./eslint": "./eslint.config.mjs"
+		"./oxfmt": {
+			"types": "./oxfmt.d.ts",
+			"default": "./oxfmt.js"
+		},
+		"./oxlint": {
+			"types": "./oxlint.d.ts",
+			"default": "./oxlint.js"
+		},
+		"./tsconfig.node.json": "./tsconfig.node.json"
 	},
-	"license": "Apache-2.0",
-	"peerDependencies": {
-		"@types/node": ">= 20",
-		"eslint": ">= 9",
-		"prettier": ">= 3",
-		"typescript": ">= 5.9"
+	"scripts": {
+		"format": "oxfmt",
+		"format:check": "oxfmt --check",
+		"lint": "oxlint",
+		"test": "node --test test/*.test.js",
+		"check": "npm run format:check && npm run lint && npm test"
 	},
 	"dependencies": {
 		"@tsconfig/node-ts": "23.6.1",
-		"@tsconfig/node20": "20.1.6",
-		"eslint-config-prettier": "10.1.8",
-		"eslint-plugin-prettier": "5.5.4",
-		"typescript-eslint": "8.44.0"
+		"@tsconfig/node20": "20.1.6"
+	},
+	"devDependencies": {
+		"oxfmt": "0.83.0",
+		"oxlint": "1.98.0",
+		"oxlint-tsgolint": "7.0.2009"
+	},
+	"peerDependencies": {
+		"oxfmt": ">=0.83.0",
+		"oxlint": ">=1.98.0",
+		"oxlint-tsgolint": ">=7.0.0"
+	},
+	"engines": {
+		"node": "^22.18.0 || >=24.0.0"
 	}
 }
