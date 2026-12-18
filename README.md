@@ -103,3 +103,7 @@ To add a new TypeScript configuration:
 2. Update the `exports` field in `package.json` to include the new configuration file using the same name as the file.
 3. Add it to the list above with a brief description.
 4. Ship it 🚀
+
+## Releasing
+
+Every merge to `main` publishes to npm through the [release workflow](.github/workflows/release.yaml), using npm trusted publishing. If the `package.json` version is already on npm, the workflow bumps the patch number and commits that to `main`. Otherwise it publishes the version as-is, so a PR chooses a minor, major or `-next.N` prerelease by setting `version` itself. Prereleases go to the `next` dist-tag. If a release run fails, use "Re-run failed jobs" on that run, which resumes the same version.
