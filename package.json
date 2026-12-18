@@ -1,6 +1,6 @@
 {
 	"name": "@harperfast/code-guidelines",
-	"version": "0.1.2",
+	"version": "1.0.0",
 	"description": "Coding guidelines for Harper repositories: shared formatting, linting, and TypeScript configurations.",
 	"license": "Apache-2.0",
 	"repository": {
