@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: write
     outputs:
-      release: ${{ steps.version.outputs.release }}
+      release: ${{ steps.commit.outputs.release }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       sha: ${{ steps.commit.outputs.sha }}
@@ -36,35 +36,50 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet --depth=2 origin main
+          resume=false
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
-            if [ "$(git log -1 --format=%P FETCH_HEAD)" = "$GITHUB_SHA" ] && [[ $(git log -1 --format=%s FETCH_HEAD) == 'Release v'*' [skip ci]' ]]; then
-              echo "::error::This run already pushed its version commit $(git rev-parse --short FETCH_HEAD), so re-running it cannot release; run this workflow on main from the Actions tab instead"
-              exit 1
+            if [ "$(git log -1 --format=%P FETCH_HEAD)" != "$GITHUB_SHA" ] || [[ $(git log -1 --format=%s FETCH_HEAD) != 'Release v'*' [skip ci]' ]]; then
+              echo "::notice::main has moved past $GITHUB_SHA; the run for the newer commit releases it"
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
-            echo "::notice::main has moved past $GITHUB_SHA; the run for the newer commit releases it"
-            echo "release=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            # this run already pushed its version commit, so a re-run resumes that release
+            git checkout --quiet FETCH_HEAD
+            resume=true
           fi
           name=$(jq -r .name package.json)
           version=$(jq -r .version package.json)
-          published=$(jq -r '.name, (.optionalDependencies // {} | keys[])' package.json |
-            while read -r package; do npm view "$package" versions --json; done |
-            jq -sc 'map(if type == "array" then .[] else . end) | unique')
-          while jq -e --arg v "$version" 'any(.[]; . == $v)' <<<"$published" >/dev/null; do
-            if [[ ! $version =~ ^(.*[^0-9])([0-9]+)$ ]]; then
-              echo "::error::$version is already on npm and ends without a number to increment; set an unpublished version in package.json"
-              exit 1
+          if [[ $(git log -1 --format=%s) == 'Release v'*' [skip ci]' ]]; then
+            # an earlier run chose this version, so finish it instead of bumping it
+            if [ "$resume" = false ] && [ "$(npm view "$name@$version" version 2>/dev/null || true)" = "$version" ]; then
+              echo "::notice::$name@$version is already published and nothing has merged since"
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
-            version="${BASH_REMATCH[1]}$((10#${BASH_REMATCH[2]} + 1))"
-          done
-          if [[ $version == *-* ]]; then tag=next; else tag=latest; fi
-          npm_latest=$(npm view "$name" dist-tags.latest)
-          if [ "$tag" = latest ] && [ "$(printf '%s\n%s\n' "$npm_latest" "$version" | sort -V | tail -n 1)" != "$version" ]; then
-            echo "::error::$version is older than $name@$npm_latest; set a newer version in package.json"
-            exit 1
+          else
+            published=$(jq -r '.name as $root | $root, (.optionalDependencies // {} | keys[] | select(startswith($root + "-")))' package.json |
+              while read -r package; do npm view "$package" versions --json; done |
+              jq -sc 'map(if type == "array" then .[] else . end) | unique')
+            while jq -e --arg v "$version" 'any(.[]; . == $v)' <<<"$published" >/dev/null; do
+              if [[ ! $version =~ ^(.*[^0-9])([0-9]+)$ ]]; then
+                echo "::error::$version is already on npm and ends without a number to increment; set an unpublished version in package.json"
+                exit 1
+              fi
+              version="${BASH_REMATCH[1]}$((10#${BASH_REMATCH[2]} + 1))"
+            done
+            if [[ $version != *-* ]]; then
+              npm_latest=$(npm view "$name" dist-tags.latest)
+              # ~ sorts a prerelease before its release, as SemVer does
+              if [ "$(printf '%s\n%s\n' "$npm_latest" "$version" | tr - '~' | sort -V | tail -n 1)" != "$version" ]; then
+                echo "::error::$version is older than $name@$npm_latest; set a newer version in package.json"
+                exit 1
+              fi
+            fi
           fi
+          if [[ $version == *-* ]]; then tag=next; else tag=latest; fi
           echo "Releasing $name@$version with dist-tag $tag"
           { echo "release=true"; echo "version=$version"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
+
       - name: Commit the version
         id: commit
         if: steps.version.outputs.release == 'true'
@@ -77,8 +92,15 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -am "Release v$VERSION [skip ci]"
-            git push origin HEAD:refs/heads/main
+            if ! git push origin HEAD:refs/heads/main; then
+              git fetch --quiet origin main
+              if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then exit 1; fi
+              echo "::notice::main moved while this run chose a version; the run for the newer commit releases it"
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   publish:
@@ -102,9 +124,18 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # trusted publishing needs npm 11.5.1+, which Node 22 does not bundle
+          # trusted publishing needs npm 11.5.1 or newer, which Node 24 bundles
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: Check that npm has no newer release
+        if: env.TAG == 'latest'
+        run: |
+          npm_latest=$(npm view "$(jq -r .name package.json)" dist-tags.latest)
+          # ~ sorts a prerelease before its release, as SemVer does
+          if [ "$(printf '%s\n%s\n' "$npm_latest" "$VERSION" | tr - '~' | sort -V | tail -n 1)" != "$VERSION" ]; then
+            echo "::error::npm's latest is $npm_latest, newer than $VERSION, so this run is out of date"
+            exit 1
+          fi
       - name: Publish to npm
         run: |
           if [ "$(npm view "$(jq -r .name package.json)@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
