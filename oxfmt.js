@@ -12,6 +12,7 @@ const config = {
 	quoteProps: 'consistent',
 	endOfLine: 'lf',
 	insertFinalNewline: true,
+	sortPackageJson: false,
 };
 
 export default config;
