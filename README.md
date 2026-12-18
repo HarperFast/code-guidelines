@@ -1,108 +1,114 @@
 # @harperfast/code-guidelines
 
-This repository contains code guideline tools and configurations for the Harper organization.
+Shared formatting, linting, and TypeScript configurations for Harper repositories. Formatting and linting use [Oxc](https://oxc.rs): [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) and [oxlint](https://oxc.rs/docs/guide/usage/linter.html).
 
-> Currently exports shared configurations for Prettier, ESLint, and TS Node Type Checking. More tools will be added soon.
+Version 1.0 replaced ESLint and Prettier with Oxc. Repositories that still use the ESLint or Prettier configurations can stay on 0.1.x until they switch.
 
-## Quick Start
+## Quick start
 
-1. `npm i --save-dev @harperfast/code-guidelines`
+1. Install the package with Oxc:
 
-2. Add `"prettier": "@harperfast/code-guidelines/prettier"` to **package.json**.
+   ```bash
+   npm i --save-dev @harperfast/code-guidelines oxfmt oxlint oxlint-tsgolint
+   ```
 
-3. Run `npx prettier .`
+2. Create `oxfmt.config.ts`:
+
+   ```ts
+   import harper from '@harperfast/code-guidelines/oxfmt';
+
+   export default harper;
+   ```
+
+3. Create `oxlint.config.ts`:
+
+   ```ts
+   import { defineConfig } from 'oxlint';
+   import harper from '@harperfast/code-guidelines/oxlint';
+
+   export default defineConfig({ extends: [harper] });
+   ```
+
+4. Add scripts to `package.json`:
+
+   ```json
+   {
+   	"scripts": {
+   		"format": "oxfmt",
+   		"format:check": "oxfmt --check",
+   		"lint": "oxlint"
+   	}
+   }
+   ```
+
+TypeScript config files need Node.js 22.18 or later, or 24 or later. Both tools respect `.gitignore`.
 
 ## Formatting
 
-We use [Prettier](https://prettier.io/) for formatting. The default config is exported under the `/prettier` path (i.e. `@harperfast/code-guidelines/prettier`).
+The oxfmt configuration uses tabs, single quotes, semicolons, a print width of 120, and `es5` trailing commas. Import and `package.json` sorting are off.
 
-Review the [Sharing Configurations](https://prettier.io/docs/en/sharing-configurations) documentation for more information how to use or extend the base config.
+To change an option, spread the shared configuration and override it:
+
+```ts
+import harper from '@harperfast/code-guidelines/oxfmt';
+
+export default { ...harper, printWidth: 100 };
+```
 
 ## Linting
 
-We use [ESLint](https://eslint.org/) to enforce code quality and integrate Prettier formatting. The default config is exported under the `/eslint` path (i.e. `@harperfast/code-guidelines/eslint`).
+The oxlint configuration enables the `typescript`, `unicorn`, `import`, and `oxc` plugins, reports the `correctness` category as errors, and turns on [type-aware linting](https://oxc.rs/docs/guide/usage/linter/type-aware.html).
 
-### Using the Harper ESLint Configuration
+Add or override rules in your own configuration:
 
-You must create a local ESLint configuration that imports Harper's ESLint configuration, then you can extend or override the base configuration by adding your own rules.
+```ts
+import { defineConfig } from 'oxlint';
+import harper from '@harperfast/code-guidelines/oxlint';
 
-For more detailed information about extending configurations, see the [ESLint Configuration Files documentation](https://eslint.org/docs/latest/use/configure/configuration-files#extending-configurations).
-
-1. Install the required dependencies:
-
-```bash
-npm i --save-dev @harperfast/code-guidelines eslint prettier
-```
-
-2. Create an `eslint.config.mjs` file in your project root:
-
-```javascript
-import harperConfig from '@harperfast/code-guidelines/eslint';
-import { defineConfig } from 'eslint/config';
-
-export default defineConfig([
-	...harperConfig,
-	// Your custom configuration here
-	{
-		rules: {
-			// Override or add custom rules
-		},
+export default defineConfig({
+	extends: [harper],
+	rules: {
+		'no-console': 'error',
 	},
-]);
+});
 ```
 
-3. Run ESLint:
+## Type checking
 
-```bash
-npx eslint .
+Type-aware rules, such as `no-floating-promises`, need type information. oxlint gets it from `oxlint-tsgolint`, which runs TypeScript 7. You don't need to install TypeScript for these rules, but your `tsconfig.json` must follow TypeScript 7's rules (for example, no `baseUrl`).
+
+oxlint can also report TypeScript errors in the files it lints. Turn it on with `--type-check`, or in your configuration:
+
+```ts
+export default defineConfig({ extends: [harper], options: { typeCheck: true } });
 ```
 
-## Type Checking
+oxlint only checks the files it lints. To check a whole project, or to emit JavaScript, use `tsc`.
 
-TypeScript configuration files are available under the `/tsconfig` export path and can be used with the `extends` property in your own `tsconfig.json` files.
+## TypeScript configuration
 
-For example, to use the base Node.js configuration (supporting Node.js v20 or later):
-
-1. Start by installing necessary dev dependencies:
-
-```bash
-   npm i --save-dev typescript @types/node@20 @harperfast/code-guidelines
-```
-
-2. Then create a `tsconfig.json` file in your project with the following content:
+TypeScript configurations are available for the `extends` property of your `tsconfig.json`:
 
 ```json
 {
 	"extends": "@harperfast/code-guidelines/tsconfig.node.json",
-	"compilerOptions": {
-		// Your custom options here
-	}
+	"compilerOptions": {}
 }
 ```
 
-3. Finally, use TypeScript or Node.js Type Stripping!
+- `tsconfig.node.json`: Node.js 20 or later, with Node.js type stripping. Based on [tsconfig bases](https://github.com/tsconfig/bases).
+
+To add a configuration, create a `tsconfig.<name>.json` file, add it to `files` and `exports` in `package.json`, and list it above.
+
+## Development
 
 ```bash
-   npx tsc
-   # or
-   node src/index.ts
+npm ci
+npm run check   # format check, lint, and tests
+npm run format  # format everything
 ```
 
-Configurations are based off of the popular [tsconfig bases](https://github.com/tsconfig/bases) project.
-
-The following list outlines the available configurations:
-
-- `tsconfig.node.json` - Node.js v20 or later with Node.js Type Stripping support
-- _More coming soon!_
-
-### Adding new configurations
-
-To add a new TypeScript configuration:
-
-1. Create a new file in this repository starting with `tsconfig.` and ending with `.json`. The name in between should be descriptive of the environment or relevant version (e.g. `tsconfig.react.json` or `tsconfig.node-24.json`).
-2. Update the `exports` field in `package.json` to include the new configuration file using the same name as the file.
-3. Add it to the list above with a brief description.
-4. Ship it 🚀
+The package checks itself with its own configurations. The tests in `test/` load each configuration the way a consuming repository does, through the published export paths.
 
 ## Releasing
 
