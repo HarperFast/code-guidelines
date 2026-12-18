@@ -71,12 +71,15 @@ jobs:
             done
           fi
           if [[ $version == *-* ]]; then tag=next; else tag=latest; fi
+          latest=$(npm view "$name" dist-tags.latest)
           tagged=$(npm view "$name" "dist-tags.$tag")
-          # ~ sorts a prerelease before its release, as SemVer does
-          if [ "$(printf '%s\n%s\n' "$tagged" "$version" | tr - '~' | sort -V | tail -n 1 | tr '~' -)" != "$version" ]; then
-            echo "::error::$version is older than $name@$tagged, npm's $tag; set a newer version in package.json"
-            exit 1
-          fi
+          for current in "$latest" "$tagged"; do
+            # ~ sorts a prerelease before its release, as SemVer does
+            if [ "$(printf '%s\n%s\n' "$current" "$version" | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')" != "$version" ]; then
+              echo "::error::$version is older than $name@$current on npm; set a newer version in package.json"
+              exit 1
+            fi
+          done
           echo "Releasing $name@$version with dist-tag $tag"
           { echo "release=true"; echo "version=$version"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
 
@@ -133,12 +136,16 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: Check that npm has no newer release
         run: |
-          tagged=$(npm view "$(jq -r .name package.json)" "dist-tags.$TAG")
-          # ~ sorts a prerelease before its release, as SemVer does
-          if [ "$(printf '%s\n%s\n' "$tagged" "$VERSION" | tr - '~' | sort -V | tail -n 1 | tr '~' -)" != "$VERSION" ]; then
-            echo "::error::npm's $TAG is $tagged, newer than $VERSION, so this run is out of date"
-            exit 1
-          fi
+          name=$(jq -r .name package.json)
+          latest=$(npm view "$name" dist-tags.latest)
+          tagged=$(npm view "$name" "dist-tags.$TAG")
+          for current in "$latest" "$tagged"; do
+            # ~ sorts a prerelease before its release, as SemVer does
+            if [ "$(printf '%s\n%s\n' "$current" "$VERSION" | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')" != "$VERSION" ]; then
+              echo "::error::npm already has $name@$current, newer than $VERSION, so this run is out of date"
+              exit 1
+            fi
+          done
       - name: Publish to npm
         run: |
           if [ "$(npm view "$(jq -r .name package.json)@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
