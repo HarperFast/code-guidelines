@@ -57,7 +57,7 @@ export default { ...harper, printWidth: 100 };
 
 ## Linting
 
-The oxlint configuration enables the `typescript`, `unicorn`, `import`, and `oxc` plugins, reports the `correctness` category as errors, and turns on [type-aware linting](https://oxc.rs/docs/guide/usage/linter/type-aware.html).
+The oxlint configuration enables the `typescript`, `unicorn`, `import`, and `oxc` plugins, reports the `correctness` category as errors, and turns on [type-aware linting](https://oxc.rs/docs/guide/usage/linter/type-aware.html). `no-floating-promises` allows `node:test`'s `describe`, `it`, `suite`, and `test` calls without `await`.
 
 Add or override rules in your own configuration:
 
