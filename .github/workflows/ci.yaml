@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  ci:
+    uses: HarperFast/workflows/.github/workflows/plugin-ci.yaml@5c6450a3408d7e51749fed162f2acede2a5a79a4 # pre-v1.0.0 (HarperFast/workflows#1)
+    permissions:
+      contents: read
+    with:
+      integration-test-script: ''
