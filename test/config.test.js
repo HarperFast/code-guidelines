@@ -38,6 +38,11 @@ describe('oxlint config', () => {
 		assert.match(lint.stdout, /no-floating-promises/);
 	});
 
+	it("allows node:test's describe and it without await", () => {
+		const result = run('oxlint', ['-c', 'consumer.oxlint.config.ts', 'src/node-test.ts']);
+		assert.strictEqual(result.status, 0, result.stdout);
+	});
+
 	it('reports type errors only when type checking is on', () => {
 		assert.doesNotMatch(lint.stdout, /TS2322/);
 		assert.match(typeCheck.stdout, /TS2322/);

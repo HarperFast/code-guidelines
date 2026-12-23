@@ -12,6 +12,15 @@ const config = {
 		node: true,
 		es2024: true,
 	},
+	rules: {
+		// node:test's describe, it, and test return promises the runner tracks, so they need no await.
+		'typescript/no-floating-promises': [
+			'error',
+			{
+				allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['describe', 'it', 'suite', 'test'] }],
+			},
+		],
+	},
 	options: {
 		// Type-aware rules, such as no-floating-promises, run on TypeScript 7 through oxlint-tsgolint.
 		// Type checking stays opt-in: add `typeCheck: true` here, or pass `--type-check`.
